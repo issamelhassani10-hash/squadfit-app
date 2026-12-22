@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SquadFit — Shared AI Gym Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, sans-serif; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; }
+    .tab-active { background: #22c55e; color: #052e16; font-weight: 700; }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <header class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-xl font-bold text-emerald-400">💪 SquadFit AI</h1>
+        <p class="text-xs text-slate-400">Shared Google Drive + Gemini Gym Tracker</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <select id="activeUserSelect" onchange="switchUser()" class="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-sm"></select>
+        <button onclick="openSettings()" class="text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-700">⚙ API</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 mt-4 space-y-4">
+    <!-- Setup Banner -->
+    <div id="setupBanner" class="card p-4 border-amber-500/50 bg-amber-500/10 hidden">
+      <p class="text-sm text-amber-200">Connect your <strong>Google Apps Script Web App URL</strong> in ⚙ API to sync live with Google Drive & Gemini.</p>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="grid grid-cols-4 gap-2 card p-1.5 text-sm">
+      <button onclick="showTab('today')" id="btn-today" class="tab-active py-2 rounded-lg transition">Today</button>
+      <button onclick="showTab('squad')" id="btn-squad" class="py-2 rounded-lg text-slate-300 hover:bg-slate-800 transition">Squad Feed</button>
+      <button onclick="showTab('adapt')" id="btn-adapt" class="py-2 rounded-lg text-slate-300 hover:bg-slate-800 transition">AI Adapt</button>
+      <button onclick="showTab('register')" id="btn-register" class="py-2 rounded-lg text-slate-300 hover:bg-slate-800 transition">+ Friend</button>
+    </nav>
+
+    <!-- TODAY TAB -->
+    <section id="tab-today" class="space-y-4">
+      <div class="card p-4">
+        <div class="flex justify-between items-start">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Today's Shared Session</span>
+            <h2 id="todayTitle" class="text-xl font-bold mt-1">Loading...</h2>
+          </div>
+          <span id="userTargetBadge" class="text-xs bg-slate-800 px-2.5 py-1 rounded-full text-slate-300"></span>
+        </div>
+        <div id="exerciseList" class="mt-4 space-y-2"></div>
+        <div class="grid grid-cols-2 gap-3 mt-4">
+          <input id="logSleep" type="number" step="0.5" placeholder="Sleep hours (e.g. 7.5)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          <input id="logCals" type="number" placeholder="Calories eaten" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <input id="logNotes" type="text" placeholder="Session notes / PRs..." class="w-full mt-3 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <div class="flex gap-2 mt-4">
+          <button onclick="logWorkout('Completed')" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2.5 rounded-lg">✓ Complete Session</button>
+          <button onclick="showTab('adapt')" class="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-4 py-2.5 rounded-lg font-medium">Missed It</button>
+        </div>
+      </div>
+
+      <div id="myTargetsCard" class="card p-4 grid grid-cols-4 gap-2 text-center"></div>
+    </section>
+
+    <!-- SQUAD FEED TAB -->
+    <section id="tab-squad" class="hidden space-y-3">
+      <div class="flex justify-between items-center">
+        <h2 class="text-lg font-bold">Friends' Sessions & Sync</h2>
+        <button onclick="fetchAll()" class="text-xs bg-slate-800 px-3 py-1.5 rounded-lg hover:bg-slate-700">↻ Refresh</button>
+      </div>
+      <div id="squadFeed" class="space-y-2"></div>
+    </section>
+
+    <!-- AI ADAPT TAB -->
+    <section id="tab-adapt" class="hidden space-y-4">
+      <div class="card p-4 space-y-3">
+        <h2 class="text-lg font-bold text-amber-300">🧠 Gemini Missed-Session Adapter</h2>
+        <p class="text-xs text-slate-400">Missed a workout? Gemini checks your rest days & sleep to reschedule it so you stay synced with your friends.</p>
+        <select id="missedSessionSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm"></select>
+        <input id="adaptSleep" type="number" step="0.5" placeholder="Last night's sleep (hours)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        <button onclick="runAdaptation()" id="adaptBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg">Generate AI Adaptation</button>
+      </div>
+      <div id="adaptationsList" class="space-y-2"></div>
+    </section>
+
+    <!-- REGISTER FRIEND TAB -->
+    <section id="tab-register" class="hidden">
+      <div class="card p-4 space-y-3">
+        <h2 class="text-lg font-bold">Register You or a Friend</h2>
+        <p class="text-xs text-slate-400">Gemini calculates starting calories, macros, and sleep targets automatically.</p>
+        <div class="grid grid-cols-2 gap-3">
+          <input id="regName" placeholder="Name (e.g. Abdel)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          <input id="regEmail" placeholder="Email (optional)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          <input id="regAge" type="number" placeholder="Age" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          <input id="regHeight" type="number" placeholder="Height (cm)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          <input id="regWeight" type="number" step="0.1" placeholder="Weight (kg)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          <select id="regGoal" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+            <option value="Hypertrophy / Muscle Gain">Hypertrophy / Muscle Gain</option>
+            <option value="Fat Loss / Cut">Fat Loss / Cut</option>
+            <option value="Strength">Strength</option>
+          </select>
+          <select id="regExp" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+            <option value="Beginner">Beginner</option>
+            <option value="Intermediate" selected>Intermediate</option>
+            <option value="Advanced">Advanced</option>
+          </select>
+          <input id="regRest" placeholder="Rest days (e.g. Wed, Sun)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button onclick="registerUser()" id="regBtn" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2.5 rounded-lg">Create Account & Calculate AI Plan</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+    <div class="card p-5 max-w-md w-full space-y-3">
+      <h3 class="font-bold text-lg">Google Apps Script Endpoint</h3>
+      <p class="text-xs text-slate-400">Paste your deployed Web App URL from Google Apps Script (ends in <code>/exec</code>).</p>
+      <input id="apiUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+      <div class="flex gap-2 justify-end">
+        <button onclick="closeSettings()" class="px-4 py-2 text-sm bg-slate-800 rounded-lg">Cancel</button>
+        <button onclick="saveSettings()" class="px-4 py-2 text-sm bg-emerald-500 text-slate-950 font-bold rounded-lg">Save & Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let API_URL = localStorage.getItem('squadfit_api_url') || '';
+    let state = { users: [], program: [], logs: [], adaptations: [] };
+    let activeUser = null;
+
+    function openSettings() {
+      document.getElementById('apiUrlInput').value = API_URL;
+      document.getElementById('settingsModal').classList.remove('hidden');
+      document.getElementById('settingsModal').classList.add('flex');
+    }
+    function closeSettings() {
+      document.getElementById('settingsModal').classList.add('hidden');
+      document.getElementById('settingsModal').classList.remove('flex');
+    }
+    function saveSettings() {
+      API_URL = document.getElementById('apiUrlInput').value.trim();
+      localStorage.setItem('squadfit_api_url', API_URL);
+      closeSettings();
+      fetchAll();
+    }
+
+    function showTab(name) {
+      ['today','squad','adapt','register'].forEach(t => {
+        document.getElementById('tab-'+t).classList.toggle('hidden', t !== name);
+        const btn = document.getElementById('btn-'+t);
+        btn.classList.toggle('tab-active', t === name);
+        btn.classList.toggle('text-slate-300', t !== name);
+      });
+    }
+
+    async function fetchAll() {
+      if (!API_URL) {
+        document.getElementById('setupBanner').classList.remove('hidden');
+        return;
+      }
+      document.getElementById('setupBanner').classList.add('hidden');
+      const res = await fetch(API_URL);
+      state = await res.json();
+      renderUsers();
+      renderToday();
+      renderSquad();
+      renderAdaptations();
+    }
+
+    function renderUsers() {
+      const sel = document.getElementById('activeUserSelect');
+      sel.innerHTML = state.users.map(u => `<option value="${u.UserID}">${u.Name}</option>`).join('');
+      const saved = localStorage.getItem('squadfit_active_user');
+      activeUser = state.users.find(u => u.UserID === saved) || state.users[0] || null;
+      if (activeUser) sel.value = activeUser.UserID;
+      renderTargets();
+    }
+
+    function switchUser() {
+      const id = document.getElementById('activeUserSelect').value;
+      activeUser = state.users.find(u => u.UserID === id);
+      localStorage.setItem('squadfit_active_user', id);
+      renderTargets();
+    }
+
+    function renderTargets() {
+      const el = document.getElementById('myTargetsCard');
+      if (!activeUser) { el.innerHTML = '<div class="col-span-4 text-xs text-slate-400">Register a profile in "+ Friend" to see AI targets.</div>'; return; }
+      el.innerHTML = `
+        <div><div class="text-lg font-bold text-emerald-400">${activeUser.DailyCalories}</div><div class="text-[11px] text-slate-400">kcal</div></div>
+        <div><div class="text-lg font-bold text-sky-400">${activeUser.Protein_g}g</div><div class="text-[11px] text-slate-400">Protein</div></div>
+        <div><div class="text-lg font-bold text-amber-400">${activeUser.Carbs_g}g</div><div class="text-[11px] text-slate-400">Carbs</div></div>
+        <div><div class="text-lg font-bold text-purple-400">${activeUser.SleepTarget_hrs}h</div><div class="text-[11px] text-slate-400">Sleep</div></div>`;
+    }
+
+    function renderToday() {
+      const jsDay = new Date().getDay();
+      const dayNum = jsDay === 0 ? 7 : jsDay;
+      const p = state.program.find(x => Number(x.DayNumber) === dayNum) || state.program[0];
+      if (!p) return;
+      document.getElementById('todayTitle').textContent = `${p.DayName}: ${p.MuscleGroup}`;
+      const exList = p.Exercises || [];
+      document.getElementById('exerciseList').innerHTML = exList.map((ex, i) => `
+        <div class="flex items-center justify-between bg-slate-900/70 p-3 rounded-lg border border-slate-800">
+          <div>
+            <div class="font-medium text-sm">${ex.name}</div>
+            <div class="text-xs text-slate-400">${ex.sets} sets × ${ex.reps}</div>
+          </div>
+          <input data-ex="${ex.name}" placeholder="kg × reps" class="ex-input w-28 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-right" />
+        </div>`).join('');
+      document.getElementById('missedSessionSelect').innerHTML = state.program
+        .filter(x => x.MuscleGroup && !x.MuscleGroup.toLowerCase().includes('rest'))
+        .map(x => `<option value="${x.DayName} - ${x.MuscleGroup}">${x.DayName} - ${x.MuscleGroup}</option>`).join('');
+    }
+
+    function renderSquad() {
+      const el = document.getElementById('squadFeed');
+      if (!state.logs.length) { el.innerHTML = '<div class="card p-4 text-sm text-slate-400">No sessions logged yet.</div>'; return; }
+      el.innerHTML = state.logs.map(l => `
+        <div class="card p-3 flex justify-between items-center">
+          <div>
+            <div class="font-semibold text-sm">${l.UserName} <span class="text-xs text-slate-400">• ${l.Date}</span></div>
+            <div class="text-xs text-emerald-400">${l.MuscleGroup} (${l.Status})</div>
+            <div class="text-xs text-slate-400 mt-1">Sleep: ${l.SleepHours}h • Cals: ${l.CaloriesLogged} ${l.Notes ? '• '+l.Notes : ''}</div>
+          </div>
+          <span class="text-xs px-2 py-1 rounded bg-emerald-500/20 text-emerald-300">✓ Synced</span>
+        </div>`).join('');
+    }
+
+    function renderAdaptations() {
+      const el = document.getElementById('adaptationsList');
+      el.innerHTML = state.adaptations.map(a => `
+        <div class="card p-4 border-l-4 border-amber-400 space-y-1">
+          <div class="text-sm font-bold">${a.UserName} — Missed ${a.MissedSession}</div>
+          <div class="text-xs text-slate-200">${a.NewScheduleSuggestion}</div>
+          <div class="text-xs text-sky-300">🍎 ${a.NutritionTip}</div>
+          <div class="text-xs text-purple-300">😴 ${a.SleepTip}</div>
+        </div>`).join('');
+    }
+
+    async function postAction(payload) {
+      const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+      return res.json();
+    }
+
+    async function logWorkout(status) {
+      if (!activeUser) return alert('Register or select a user first!');
+      const weights = {};
+      document.querySelectorAll('.ex-input').forEach(inp => { if (inp.value) weights[inp.dataset.ex] = inp.value; });
+      const jsDay = new Date().getDay();
+      const dayNum = jsDay === 0 ? 7 : jsDay;
+      const p = state.program.find(x => Number(x.DayNumber) === dayNum) || { MuscleGroup: 'Workout' };
+      await postAction({
+        action: 'logSession',
+        date: new Date().toISOString().slice(0,10),
+        userId: activeUser.UserID,
+        userName: activeUser.Name,
+        dayNumber: dayNum,
+        muscleGroup: p.MuscleGroup,
+        status,
+        weights,
+        sleepHours: Number(document.getElementById('logSleep').value || 0),
+        calories: Number(document.getElementById('logCals').value || 0),
+        notes: document.getElementById('logNotes').value
+      });
+      alert('Session logged to Google Drive!');
+      fetchAll();
+      showTab('squad');
+    }
+
+    async function registerUser() {
+      const btn = document.getElementById('regBtn');
+      btn.textContent = 'Calculating AI Plan...';
+      btn.disabled = true;
+      await postAction({
+        action: 'registerUser',
+        name: document.getElementById('regName').value,
+        email: document.getElementById('regEmail').value,
+        age: Number(document.getElementById('regAge').value),
+        height: Number(document.getElementById('regHeight').value),
+        weight: Number(document.getElementById('regWeight').value),
+        goal: document.getElementById('regGoal').value,
+        experience: document.getElementById('regExp').value,
+        restDays: document.getElementById('regRest').value
+      });
+      btn.textContent = 'Create Account & Calculate AI Plan';
+      btn.disabled = false;
+      alert('Account created & synced to Google Sheets!');
+      fetchAll();
+      showTab('today');
+    }
+
+    async function runAdaptation() {
+      if (!activeUser) return alert('Select a user first!');
+      const btn = document.getElementById('adaptBtn');
+      btn.textContent = 'Thinking with Gemini...';
+      btn.disabled = true;
+      await postAction({
+        action: 'adaptMissed',
+        userId: activeUser.UserID,
+        userName: activeUser.Name,
+        restDays: activeUser.PreferredRestDays,
+        goal: activeUser.Goal,
+        missedSession: document.getElementById('missedSessionSelect').value,
+        sleepHours: Number(document.getElementById('adaptSleep').value || 7)
+      });
+      btn.textContent = 'Generate AI Adaptation';
+      btn.disabled = false;
+      fetchAll();
+    }
+
+    fetchAll();
+  </script>
+</body>
+</html>
